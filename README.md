@@ -75,5 +75,5 @@ make run
 
 ## 📄 License
 
-MIT License © 2025
+[MIT License](LICENSE) © 2025
 
