@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subtitle Styler - SRT 增强版</title>
+    <style>
+        /* --- 全局样式 --- */
+        :root {
+            --primary-color: #3498db;
+            --success-color: #27ae60;
+            --bg-color: #f4f4f4;
+            --panel-bg: #ffffff;
+            --border-color: #ddd;
+            --drag-active-bg: #e8f4fd;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-color);
+        }
+
+        /* 顶部栏 */
+        header {
+            height: 60px;
+            background: #2c3e50;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            z-index: 10;
+        }
+
+        .logo {
+            font-weight: bold;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .history-controls button {
+            background: #444;
+            color: #fff;
+            padding: 5px 10px;
+            border: 1px solid #555;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-right: 5px;
+        }
+
+        .history-controls button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+            font-size: 14px;
+        }
+
+        .btn-import {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        .btn-export {
+            background: var(--success-color);
+            color: white;
+        }
+
+        .file-name {
+            color: #bdc3c7;
+            font-size: 0.9rem;
+            margin-right: 10px;
+            max-width: 200px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* 主布局 */
+        main {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* 左侧 */
+        .list-panel {
+            width: 380px;
+            background: var(--panel-bg);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .list-header {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            background: #fafafa;
+            font-size: 0.9rem;
+            color: #666;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .list-content {
+            flex: 1;
+            overflow-y: auto;
+            position: relative;
+            transition: background-color 0.2s;
+        }
+
+        .list-content.drag-active {
+            background-color: var(--drag-active-bg);
+            border: 2px dashed var(--primary-color);
+        }
+
+        .sub-item {
+            padding: 12px;
+            border-bottom: 1px solid #f0f0f0;
+            transition: background 0.1s;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            background: white;
+        }
+
+        .sub-item:hover {
+            background: #f9f9f9;
+        }
+
+        .sub-item.active {
+            background: #e8f4fd;
+            border-left: 4px solid var(--primary-color);
+        }
+
+        .timecode {
+            font-size: 0.75rem;
+            color: #999;
+            font-family: monospace;
+            cursor: pointer;
+        }
+
+        .sub-textarea {
+            width: 100%;
+            border: 1px solid transparent;
+            background: transparent;
+            font-size: 0.9rem;
+            color: #333;
+            line-height: 1.4;
+            resize: none;
+            font-family: inherit;
+            padding: 4px;
+            border-radius: 4px;
+        }
+
+        .sub-textarea:focus {
+            border-color: var(--primary-color);
+            background: white;
+            outline: none;
+        }
+
+        /* 空状态 */
+        .empty-state {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #999;
+            font-size: 14px;
+            cursor: pointer;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .empty-state svg {
+            width: 48px;
+            height: 48px;
+            margin-bottom: 10px;
+            fill: #ddd;
+        }
+
+        /* 中间：样式控制 */
+        .style-panel {
+            width: 320px;
+            background: var(--panel-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .panel-section {
+            border-bottom: 1px solid #eee;
+            padding-bottom: 15px;
+        }
+
+        .panel-title {
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+            display: block;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* 预设按钮网格 (修复不可见问题) */
+        .preset-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+
+        .preset-btn {
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            padding: 10px;
+            cursor: pointer;
+            text-align: center;
+            transition: 0.1s;
+            font-size: 16px;
+            /* 字体加大 */
+            font-weight: bold;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+
+            /* 关键：使用棋盘格背景，防止白字看不清 */
+            background-color: #eee;
+            background-image:
+                linear-gradient(45deg, #ddd 25%, transparent 25%),
+                linear-gradient(-45deg, #ddd 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #ddd 75%),
+                linear-gradient(-45deg, transparent 75%, #ddd 75%);
+            background-size: 10px 10px;
+            background-position: 0 0, 0 5px, 5px -5px, -5px 0px;
+
+            /* 关键：修复描边吞噬字体的问题 */
+            paint-order: stroke fill;
+        }
+
+        .preset-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            z-index: 1;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        .control-group label {
+            display: block;
+            font-size: 0.8rem;
+            color: #666;
+            margin-bottom: 6px;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .color-picker-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid #ddd;
+            padding: 4px;
+            border-radius: 4px;
+        }
+
+        input[type="color"] {
+            width: 30px;
+            height: 30px;
+            border: none;
+            padding: 0;
+            background: none;
+            cursor: pointer;
+        }
+
+        .btn-sm {
+            padding: 4px 8px;
+            font-size: 12px;
+            background: #eee;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        /* 复选框样式 */
+        .checkbox-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            margin-top: 5px;
+            cursor: pointer;
+        }
+
+        /* 右侧 */
+        .preview-panel {
+            flex: 1;
+            background: #1a1a1a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .video-frame {
+            aspect-ratio: 16/9;
+            width: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            background-color: #000;
+            background-size: cover;
+            background-position: center;
+            position: relative;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
+            transition: all 0.3s ease;
+        }
+
+        .subtitle-layer {
+            position: absolute;
+            bottom: 5%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            text-align: center;
+            pointer-events: none;
+            line-height: 1.2;
+            white-space: pre-wrap;
+            font-size: 24px;
+
+            /* 关键：修复描边吞噬字体，让文字更饱满 */
+            paint-order: stroke fill;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="logo">
+            Subtitle Styler
+            <div class="history-controls">
+                <button onclick="undo()" id="btnUndo" disabled>↶ 撤回</button>
+                <button onclick="redo()" id="btnRedo" disabled>↷ 重做</button>
+            </div>
+        </div>
+        <div class="actions">
+            <span class="file-name" id="fileNameDisplay">未选择文件</span>
+            <input type="file" id="fileInput" accept=".srt" style="display:none">
+            <button class="btn btn-import" onclick="triggerFileUpload()">导入 SRT</button>
+            <button class="btn btn-export" onclick="exportASS()">导出 ASS</button>
+        </div>
+    </header>
+
+    <main>
+        <!-- 左侧 -->
+        <div class="list-panel">
+            <div class="list-header">
+                <span>字幕列表</span>
+                <span id="subCount" style="font-weight:normal">0 条</span>
+            </div>
+            <div class="list-content" id="listContainer">
+                <div class="empty-state" onclick="triggerFileUpload()">
+                    <svg viewBox="0 0 24 24">
+                        <path
+                            d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z" />
+                    </svg>
+                    <p>点击、双击或拖拽 SRT 文件至此</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中间 -->
+        <div class="style-panel">
+            <!-- 1. 预设 -->
+            <div class="panel-section">
+                <span class="panel-title">⚡️ 快速预设</span>
+                <div class="preset-grid" id="presetContainer"></div>
+            </div>
+
+            <!-- 2. 场景 -->
+            <div class="panel-section">
+                <span class="panel-title">场景设置</span>
+                <div class="control-group">
+                    <label>视频分辨率</label>
+                    <select id="resolutionSelect" class="form-control" onchange="changeResolution()"></select>
+                </div>
+                <div class="control-group">
+                    <button class="btn-sm" style="width:100%" onclick="changeBackground()">🎲 随机更换背景图</button>
+                </div>
+            </div>
+
+            <!-- 3. 字体 -->
+            <div class="panel-section">
+                <span class="panel-title">字体样式</span>
+                <div class="control-group">
+                    <label>字体</label>
+                    <select id="fontFamily" class="form-control" onchange="updatePreview()"></select>
+                </div>
+                <div class="row">
+                    <div class="control-group" style="flex:1">
+                        <label>字号</label>
+                        <input type="number" id="fontSize" class="form-control" value="50" oninput="updatePreview()">
+                    </div>
+                    <div class="control-group" style="flex:1">
+                        <label>描边粗细</label>
+                        <input type="number" id="outlineWidth" class="form-control" value="2.0" step="0.1"
+                            oninput="updatePreview()">
+                    </div>
+                </div>
+                <div class="control-group">
+                    <label class="checkbox-wrapper">
+                        <input type="checkbox" id="fontBold" onchange="updatePreview()">
+                        <span>粗体 (Bold)</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 4. 颜色 -->
+            <div class="panel-section">
+                <span class="panel-title">颜色配置</span>
+                <div class="control-group">
+                    <label>文字颜色</label>
+                    <div class="color-picker-wrapper">
+                        <input type="color" id="primaryColor" value="#ffffff" oninput="updatePreview()">
+                        <span style="font-size:12px; color:#666;">点击色块选择</span>
+                    </div>
+                </div>
+                <div class="control-group">
+                    <label>描边颜色</label>
+                    <div class="color-picker-wrapper">
+                        <input type="color" id="outlineColor" value="#000000" oninput="updatePreview()">
+                        <span style="font-size:12px; color:#666;">点击色块选择</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧 -->
+        <div class="preview-panel">
+            <div class="video-frame" id="videoFrame">
+                <div id="previewLayer" class="subtitle-layer">Subtitle Preview</div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- 状态与引用 ---
+        let state = { subtitles: [], filename: "video.srt", activeIndex: -1, resolutions: {}, presets: [], currentResKey: '1080p' };
+        const historyStack = []; let historyPointer = -1;
+
+        const listContainer = document.getElementById('listContainer');
+        const previewLayer = document.getElementById('previewLayer');
+        const videoFrame = document.getElementById('videoFrame');
+        const resSelect = document.getElementById('resolutionSelect');
+        const fontSelect = document.getElementById('fontFamily');
+        const presetContainer = document.getElementById('presetContainer');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const btnUndo = document.getElementById('btnUndo');
+        const btnRedo = document.getElementById('btnRedo');
+        const fileInput = document.getElementById('fileInput');
+
+        const uiStyle = {
+            font: document.getElementById('fontFamily'),
+            size: document.getElementById('fontSize'),
+            color: document.getElementById('primaryColor'),
+            outlineColor: document.getElementById('outlineColor'),
+            outlineWidth: document.getElementById('outlineWidth'),
+            bold: document.getElementById('fontBold') // 新增
+        };
+
+        // --- 初始化 ---
+        window.onload = async () => {
+            await loadConfig();
+            changeBackground();
+            updateHistoryButtons();
+            setupDragAndDrop();
+        };
+
+        function triggerFileUpload() { fileInput.click(); }
+
+        // --- 核心逻辑 ---
+        async function loadConfig() {
+            try {
+                const res = await fetch('/api/config');
+                const config = await res.json();
+                state.resolutions = config.resolutions;
+                state.presets = config.presets || [];
+
+                // 1. 分辨率
+                resSelect.innerHTML = '';
+                for (const [key, val] of Object.entries(config.resolutions)) {
+                    const opt = document.createElement('option');
+                    opt.value = key; opt.text = val.label;
+                    resSelect.appendChild(opt);
+                }
+
+                // 2. 字体
+                fontSelect.innerHTML = '';
+                config.fonts.forEach(f => {
+                    const opt = document.createElement('option');
+                    opt.value = f.name; opt.text = f.label;
+                    fontSelect.appendChild(opt);
+                });
+
+                // 3. 预设按钮 (带预览样式)
+                presetContainer.innerHTML = '';
+                state.presets.forEach(p => {
+                    const btn = document.createElement('div');
+                    btn.className = 'preset-btn';
+                    btn.textContent = p.name;
+
+                    // 按钮样式预览
+                    btn.style.color = p.bg_color;
+                    btn.style.webkitTextStroke = `${p.outline_width / 2}px ${p.outline_color}`;
+                    btn.style.fontFamily = p.font_family;
+                    if (p.bold) btn.style.fontWeight = 'bold';
+
+                    btn.onclick = () => applyPreset(p);
+                    presetContainer.appendChild(btn);
+                });
+
+            } catch (e) { console.error(e); }
+        }
+
+        function applyPreset(p) {
+            uiStyle.color.value = p.bg_color;
+            uiStyle.outlineColor.value = p.outline_color;
+            uiStyle.size.value = p.font_size;
+            uiStyle.outlineWidth.value = p.outline_width;
+            uiStyle.font.value = p.font_family;
+            uiStyle.bold.checked = !!p.bold; // 设置复选框状态
+
+            updatePreview();
+        }
+
+        function updatePreview() {
+            const text = state.activeIndex !== -1 ? state.subtitles[state.activeIndex].text : "Subtitle Preview";
+            previewLayer.textContent = text;
+
+            previewLayer.style.fontFamily = uiStyle.font.value;
+            previewLayer.style.color = uiStyle.color.value;
+            previewLayer.style.webkitTextStroke = `${uiStyle.outlineWidth.value}px ${uiStyle.outlineColor.value}`;
+            previewLayer.style.fontSize = `${uiStyle.size.value}px`;
+
+            // 应用加粗
+            previewLayer.style.fontWeight = uiStyle.bold.checked ? 'bold' : 'normal';
+        }
+
+        // --- 拖拽与文件处理 (保持不变) ---
+        function setupDragAndDrop() {
+            const dropZone = listContainer;
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(e => {
+                dropZone.addEventListener(e, (ev) => { ev.preventDefault(); ev.stopPropagation() }, false);
+                document.body.addEventListener(e, (ev) => { ev.preventDefault(); ev.stopPropagation() }, false);
+            });
+            dropZone.addEventListener('dragenter', () => dropZone.classList.add('drag-active'));
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-active'));
+            dropZone.addEventListener('drop', (e) => {
+                dropZone.classList.remove('drag-active');
+                if (e.dataTransfer.files.length > 0) handleFileProcess(e.dataTransfer.files[0]);
+            });
+            dropZone.addEventListener('dblclick', (e) => {
+                if (!e.target.closest('.sub-item')) triggerFileUpload();
+            });
+        }
+
+        fileInput.addEventListener('change', (e) => { if (e.target.files[0]) handleFileProcess(e.target.files[0]); });
+
+        async function handleFileProcess(file) {
+            if (!file.name.toLowerCase().endsWith('.srt')) { alert("请上传 .srt 格式"); return; }
+            fileNameDisplay.textContent = file.name; state.filename = file.name;
+
+            const formData = new FormData(); formData.append('file', file);
+            try {
+                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                if (!res.ok) throw new Error("上传失败");
+                const data = await res.json();
+                state.subtitles = data.subtitles;
+                historyStack.length = 0; historyPointer = -1; recordState();
+                renderList();
+                if (state.subtitles.length > 0) selectSubtitle(0);
+                document.getElementById('subCount').innerText = `${state.subtitles.length} 条`;
+            } catch (err) { alert(err.message); }
+        }
+
+        // --- 历史记录 (保持不变) ---
+        function recordState() {
+            if (historyPointer < historyStack.length - 1) historyStack.splice(historyPointer + 1);
+            historyStack.push(JSON.parse(JSON.stringify(state.subtitles)));
+            historyPointer++;
+            if (historyStack.length > 50) { historyStack.shift(); historyPointer--; }
+            updateHistoryButtons();
+        }
+        function undo() { if (historyPointer > 0) { historyPointer--; restoreState(historyStack[historyPointer]); } }
+        function redo() { if (historyPointer < historyStack.length - 1) { historyPointer++; restoreState(historyStack[historyPointer]); } }
+        function restoreState(s) {
+            state.subtitles = JSON.parse(JSON.stringify(s));
+            renderList();
+            if (state.activeIndex >= state.subtitles.length) state.activeIndex = state.subtitles.length - 1;
+            if (state.activeIndex !== -1) selectSubtitle(state.activeIndex);
+            updateHistoryButtons();
+        }
+        function updateHistoryButtons() {
+            btnUndo.disabled = historyPointer <= 0;
+            btnRedo.disabled = historyPointer >= historyStack.length - 1;
+        }
+
+        // --- 渲染与导出 ---
+        function renderList() {
+            listContainer.innerHTML = '';
+            if (state.subtitles.length === 0) {
+                listContainer.innerHTML = `<div class="empty-state" onclick="triggerFileUpload()"><svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg><p>点击、双击或拖拽 SRT 文件至此</p></div>`;
+                return;
+            }
+            state.subtitles.forEach((sub, idx) => {
+                const div = document.createElement('div');
+                div.className = 'sub-item'; div.id = `sub-${idx}`;
+                div.onclick = (e) => { if (e.target.tagName !== 'TEXTAREA') selectSubtitle(idx); };
+
+                const timeDiv = document.createElement('div');
+                timeDiv.className = 'timecode'; timeDiv.textContent = `${formatTime(sub.start)} --> ${formatTime(sub.end)}`;
+                timeDiv.onclick = () => selectSubtitle(idx);
+
+                const textarea = document.createElement('textarea');
+                textarea.className = 'sub-textarea'; textarea.value = sub.text; textarea.rows = 2;
+                textarea.onfocus = () => selectSubtitle(idx);
+                textarea.oninput = (e) => { state.subtitles[idx].text = e.target.value; updatePreview(); };
+                textarea.onchange = () => recordState();
+
+                div.appendChild(timeDiv); div.appendChild(textarea);
+                listContainer.appendChild(div);
+            });
+        }
+
+        function selectSubtitle(index) {
+            if (state.activeIndex !== -1) document.getElementById(`sub-${state.activeIndex}`)?.classList.remove('active');
+            state.activeIndex = index;
+            const el = document.getElementById(`sub-${index}`);
+            if (el) { el.classList.add('active'); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+            updatePreview();
+        }
+
+        function changeResolution() {
+            const key = resSelect.value; state.currentResKey = key;
+            const conf = state.resolutions[key];
+            if (conf) {
+                videoFrame.style.aspectRatio = `${conf.w} / ${conf.h}`;
+                changeBackground();
+            }
+        }
+
+        function changeBackground() {
+            const key = state.currentResKey;
+            const conf = state.resolutions[key] || { w: 1920, h: 1080 };
+            const bgUrl = `https://picsum.photos/${conf.w}/${conf.h}?random=${Date.now()}`;
+            videoFrame.style.backgroundImage = `url('${bgUrl}')`;
+        }
+
+        async function exportASS() {
+            if (state.subtitles.length === 0) { alert("没有字幕"); return; }
+            const resConf = state.resolutions[state.currentResKey];
+            const payload = {
+                filename: state.filename,
+                subtitles: state.subtitles,
+                style: {
+                    font_family: uiStyle.font.value,
+                    font_size: parseInt(uiStyle.size.value),
+                    primary_color: uiStyle.color.value,
+                    outline_color: uiStyle.outlineColor.value,
+                    outline_width: parseFloat(uiStyle.outlineWidth.value),
+                    bold: uiStyle.bold.checked // 传递加粗状态
+                },
+                video_width: resConf.w,
+                video_height: resConf.h
+            };
+            try {
+                const res = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (!res.ok) throw new Error("导出失败");
+                const blob = await res.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url;
+                const disp = res.headers.get('Content-Disposition');
+                let fname = state.filename.replace('.srt', '.ass');
+                if (disp && disp.includes('filename=')) fname = disp.split('filename=')[1];
+                a.download = fname; document.body.appendChild(a); a.click(); document.body.removeChild(a); window.URL.revokeObjectURL(url);
+            } catch (err) { alert("导出错误: " + err.message); }
+        }
+
+        function formatTime(ms) { return new Date(ms).toISOString().slice(11, 23).replace('.', ','); }
+    </script>
+
+</body>
+
+</html>
